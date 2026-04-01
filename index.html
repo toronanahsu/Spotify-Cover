@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spotify Cover Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=Space+Grotesk:wght@300;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --dark: #0a0a0a;
+    --surface: #141414;
+    --card: #1c1c1c;
+    --border: #2a2a2a;
+    --accent: #E8A898;
+    --text: #ffffff;
+    --muted: rgba(255,255,255,0.55);
+    --cream: #F2EFE9;
+  }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--dark); color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  /* ─── SLIDE CONTAINER ─── */
+  .slides-wrapper {
+    display: flex;
+    width: 400%;
+    height: 100vh;
+    transition: transform 400ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .slide {
+    width: 25%;
+    height: 100vh;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 40px 24px;
+  }
+
+  /* ─── STEP DOTS (Screen 1 only, absolute inside slide) ─── */
+  .step-dots {
+    position: absolute;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    transition: background 0.3s, transform 0.3s;
+  }
+  .dot.active { background: var(--accent); transform: scale(1.25); }
+
+  /* ─── BACK BUTTON — lives inside .ds-strip--top ─── */
+  .strip-back {
+    pointer-events: auto;
+    background: none; border: none;
+    color: rgba(255,255,255,0.28);
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 0.2s;
+    padding: 0;
+  }
+  .strip-back:hover { color: rgba(255,255,255,0.75); }
+
+  /* ─── DARK SCREEN METADATA STRIP ─── */
+  .ds-strip {
+    position: absolute;
+    left: 0; right: 0;
+    padding: 0 max(calc(50% - 340px), 24px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: rgba(255,255,255,0.22);
+    pointer-events: none;
+    user-select: none;
+    z-index: 5;
+  }
+  .ds-strip--top {
+    top: 0;
+    border-bottom: 1px solid rgba(255,255,255,0.055);
+    padding-top: 20px; padding-bottom: 12px;
+  }
+  .ds-strip--bottom {
+    bottom: 0;
+    border-top: 1px solid rgba(255,255,255,0.055);
+    padding-top: 12px; padding-bottom: 20px;
+  }
+
+  /* ─── BUTTON SYSTEM ─── */
+  /* Base */
+  .pill-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    background: rgba(255,255,255,0.07);
+    color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 0;
+    padding: 14px 28px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.25s, border-color 0.25s, color 0.25s;
+    overflow: hidden;
+  }
+  .pill-btn:hover:not(:disabled) {
+    background: rgba(255,255,255,0.13);
+    border-color: rgba(255,255,255,0.28);
+    color: #fff;
+  }
+  .pill-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+  /* Outline ghost */
+  .pill-btn.outline {
+    background: transparent;
+    border-color: rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.55);
+  }
+  .pill-btn.outline:hover:not(:disabled) {
+    background: rgba(255,255,255,0.05);
+    border-color: rgba(255,255,255,0.3);
+    color: rgba(255,255,255,0.9);
+  }
+
+  /* ─── INPUT BASE (dark screens) ─── */
+  .input-base {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(255,255,255,0.15);
+    border-radius: 0;
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 15px;
+    padding: 12px 0;
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+  }
+  .input-base:focus { border-bottom-color: rgba(255,255,255,0.5); }
+  .input-base::placeholder { color: rgba(255,255,255,0.22); }
+
+  /* ─── ICON SWAP (shared, triggered by .has-swap:hover) ─── */
+  .has-swap:hover:not(:disabled) .btn-icon--out { transform: translate3d(140%, 0, 0); }
+  .has-swap:hover:not(:disabled) .btn-icon--in  { transform: translate3d(0, 0, 0); }
+
+  /* ══════════════════════════════════════
+     SCREEN 1 — Swiss Poster
+  ══════════════════════════════════════ */
+  #screen-1 {
+    background: var(--cream);
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  /* metadata strips pinned top/bottom */
+  .s1-strip {
+    position: absolute;
+    left: 0; right: 0;
+    padding: 0 max(calc(50% - 320px), 24px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: #999;
+    pointer-events: none;
+    user-select: none;
+  }
+  .s1-strip--top {
+    top: 0;
+    border-bottom: 1px solid #D0CBC0;
+    padding-top: 20px;
+    padding-bottom: 12px;
+  }
+  .s1-strip--bottom {
+    bottom: 0;
+    border-top: 1px solid #D0CBC0;
+    padding-top: 12px;
+    padding-bottom: 20px;
+  }
+  /* gradient blobs — fade to transparent, no hard edges */
+  /* blobs — no CSS transition; JS rAF lerp handles smoothing */
+  #s1-blob, #s1-blob-2 {
+    position: absolute;
+    pointer-events: none !important;
+    z-index: 0;
+    will-change: transform;
+  }
+  #s1-blob {
+    width: 140vmax;
+    height: 120vmax;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse 44% 44% at 50% 50%,
+      rgba(190, 65, 40, 0.78) 0%,
+      rgba(215, 110, 90, 0.52) 28%,
+      rgba(235, 170, 155, 0.2) 52%,
+      transparent 66%
+    );
+  }
+  #s1-blob-2 {
+    width: 110vmax;
+    height: 95vmax;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse 42% 42% at 50% 50%,
+      rgba(148, 82, 148, 0.5) 0%,
+      rgba(185, 130, 180, 0.24) 38%,
+      transparent 62%
+    );
+  }
+  /* main content area */
+  .s1-inner {
+    width: 100%;
+    max-width: 600px;
+    padding: 0 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+  }
+  .s1-headline-block {
+    position: relative;
+    z-index: 1;
+    white-space: nowrap;      /* keep all three words on one line */
+    line-height: 1;
+  }
+  /* shared size for the headline */
+  .s1-headline-block span {
+    font-size: clamp(36px, 5.5vw, 72px);
+    color: #0f0f0f;
+    vertical-align: baseline;
+  }
+  /* word 1 — Playfair italic serif */
+  .hl-w1 {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+  /* word 2 — Space Grotesk thin sans */
+  .hl-w2 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    letter-spacing: -0.04em;
+    margin: 0 0.12em;
+  }
+  /* word 3 — Playfair bold serif */
+  .hl-w3 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .s1-sub {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 15px;
+    color: #666660;
+    line-height: 1.6;
+    margin-top: 24px;
+    max-width: 400px;
+    text-align: center;
+  }
+  .s1-url-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    align-items: center;
+    margin-top: 48px;
+    position: relative;
+    z-index: 10;
+  }
+  #url-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #B0ABA0;
+    border-radius: 0;
+    color: #0f0f0f;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 16px;
+    padding: 12px 0;
+    outline: none;
+    text-align: center;
+    transition: border-color 0.15s, border-width 0.15s;
+    caret-color: #0f0f0f;
+  }
+  #url-input:focus {
+    border-bottom: 2px solid #0f0f0f;
+    padding-bottom: 11px; /* compensate 1px→2px so text doesn't jump */
+  }
+  #url-input::placeholder { color: #AAAAAA; }
+  /* ── Button icon-swap (federicopian style) ── */
+  #analyze-btn {
+    margin-top: 20px;
+    background: #0f0f0f;
+    color: var(--cream);
+    border: none;
+    border-radius: 0;
+    padding: 15px 28px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    z-index: 10;
+    pointer-events: auto;
+    transition: background 0.3s, color 0.3s;
+    overflow: hidden;
+  }
+  #analyze-btn:hover { background: #fff; color: #0f0f0f; }
+  /* reset btn */
+  #reset-btn {
+    margin-top: 14px;
+    background: none; border: none;
+    color: rgba(15,15,15,0.28);
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 0.2s;
+    padding: 4px 0;
+    position: relative; z-index: 10;
+  }
+  #reset-btn:hover { color: rgba(15,15,15,0.6); }
+  /* icon wrapper — clips the two icons */
+  .btn-icon-wrap {
+    position: relative;
+    width: 14px;
+    height: 14px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .btn-icon {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
+    font-style: normal;
+  }
+  /* default: →1 visible, →2 off-screen left */
+  .btn-icon--out { transform: translate3d(0, 0, 0); }
+  .btn-icon--in  { transform: translate3d(-140%, 0, 0); }
+  /* hover handled globally by .has-swap above */
+
+  @keyframes inputShake {
+    0%,100% { transform: translateX(0); }
+    20%      { transform: translateX(-8px); }
+    40%      { transform: translateX(8px); }
+    60%      { transform: translateX(-5px); }
+    80%      { transform: translateX(5px); }
+  }
+  #url-input.shake {
+    animation: inputShake 0.4s ease;
+    border-bottom-color: #c0392b !important;
+  }
+  /* dots on cream bg */
+  #dots-1 .dot { background: rgba(15,15,15,0.15); }
+  #dots-1 .dot.active { background: #0f0f0f; }
+  /* cinema fade overlay */
+  #cinema-fade {
+    position: fixed; inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 300;
+    transition: opacity 600ms ease;
+  }
+
+  /* ══════════════════════════════════════
+     LOADING SCREEN
+  ══════════════════════════════════════ */
+  #screen-loading {
+    background: var(--dark);
+    overflow: hidden;
+  }
+
+  /* diagonal streaks */
+  .streaks-container {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .streak {
+    position: absolute;
+    width: 1.5px;
+    border-radius: 2px;
+    transform-origin: center center;
+    transform: rotate(-60deg);
+    animation: streakMove linear infinite;
+  }
+  @keyframes streakMove {
+    0%   { transform: rotate(-60deg) translateY(200vh); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { transform: rotate(-60deg) translateY(-200vh); opacity: 0; }
+  }
+
+  /* equalizer */
+  .eq-wrap {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 48px;
+    margin-bottom: 32px;
+  }
+  .eq-bar {
+    width: 6px;
+    background: #fff;
+    border-radius: 3px;
+    animation: eqPulse ease-in-out infinite alternate;
+  }
+  @keyframes eqPulse {
+    from { height: 20%; }
+    to   { height: 100%; }
+  }
+
+  .loading-line1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 18px;
+    color: rgba(255,255,255,0.8);
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .loading-line2 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    color: rgba(255,255,255,0.55);
+    text-align: center;
+  }
+
+  /* ══════════════════════════════════════
+     SCREEN 2 — Choose Vibe
+  ══════════════════════════════════════ */
+  #screen-2 {
+    padding-top: 68px;
+    padding-bottom: 52px;
+    justify-content: center;
+  }
+  .s2-inner {
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .s2-headline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: clamp(22px, 3vw, 32px);
+    text-align: center;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .s2-subline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 13px;
+    color: rgba(255,255,255,0.45);
+    text-align: center;
+  }
+  /* analysis — single compact line */
+  .analysis-card {
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 2px;
+    padding: 10px 20px;
+    width: 100%;
+    max-width: 600px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .analysis-label {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.3);
+    margin-right: 8px;
+  }
+  .analysis-text {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 12px;
+    color: rgba(255,255,255,0.55);
+  }
+
+  /* vibe grid — 3 columns horizontal */
+  .vibe-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    width: 100%;
+  }
+  .vibe-card {
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 2px;
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  /* gradient blob on hover (pure CSS) */
+  .vibe-card::before {
+    content: '';
+    position: absolute;
+    inset: -60%;
+    background: radial-gradient(ellipse 55% 55% at 50% 50%,
+      rgba(195, 78, 55, 0.38) 0%,
+      rgba(232, 168, 152, 0.18) 38%,
+      transparent 65%
+    );
+    transform: scale(0);
+    opacity: 0;
+    transition: transform 700ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                opacity 400ms ease;
+    pointer-events: none;
+  }
+  .vibe-card:hover::before {
+    transform: scale(1);
+    opacity: 1;
+  }
+  .vibe-card:hover { border-color: rgba(255,255,255,0.18); }
+  .vibe-card.selected {
+    border-color: var(--accent);
+    background: rgba(232,168,152,0.08);
+  }
+  .vibe-card.selected::before { transform: scale(1); opacity: 0.7; }
+  .vibe-emoji { font-size: 28px; margin-bottom: 10px; line-height: 1; position: relative; z-index: 1; }
+  .vibe-name {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    color: var(--text);
+    position: relative; z-index: 1;
+  }
+  .vibe-tagline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 12px;
+    color: rgba(255,255,255,0.65);
+    margin-bottom: 4px;
+    line-height: 1.35;
+    position: relative; z-index: 1;
+  }
+  .vibe-keywords {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 300;
+    font-size: 11px;
+    color: rgba(255,255,255,0.38);
+    line-height: 1.35;
+    position: relative; z-index: 1;
+  }
+
+  /* api key + generate */
+  .api-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #api-key-input { width: 100%; }
+  #generate-btn  { width: 100%; justify-content: center; }
+
+  /* ══════════════════════════════════════
+     SCREEN 3 — Cover
+  ══════════════════════════════════════ */
+  #screen-3 {
+    padding-top: 60px;
+    padding-bottom: 52px;
+    justify-content: center;
+  }
+  .s3-inner {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  #cover-canvas {
+    width: 100%;
+    max-width: 380px;
+    aspect-ratio: 1;
+    border-radius: 0;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.75);
+    display: block;
+  }
+  .cover-actions {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    max-width: 380px;
+  }
+  /* match Screen 1 analyze-btn exactly */
+  .cover-actions .pill-btn {
+    flex: 1;
+    padding: 15px 20px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+  }
+  .cover-actions .pill-btn.outline {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.15);
+    color: rgba(255,255,255,0.85);
+  }
+  .cover-actions .pill-btn.outline:hover:not(:disabled) {
+    border-color: rgba(255,255,255,0.4);
+    color: #fff;
+  }
+
+  .concept-card {
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 2px;
+    padding: 14px 18px;
+    width: 100%;
+    max-width: 380px;
+  }
+  .concept-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .concept-text {
+    font-size: 12px;
+    color: rgba(255,255,255,0.65);
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+  .palette-row {
+    display: flex;
+    gap: 6px;
+  }
+  .palette-chip {
+    width: 24px; height: 24px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .start-over {
+    background: none; border: none;
+    color: rgba(255,255,255,0.4);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 11px;
+    cursor: pointer;
+    text-decoration: underline;
+    transition: color 0.2s;
+  }
+  .start-over:hover { color: rgba(255,255,255,0.7); }
+
+  /* generating overlay */
+  #generating-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(8px);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 16px;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  #generating-overlay.visible {
+    opacity: 1;
+    pointer-events: all;
+  }
+  .gen-spinner {
+    width: 48px; height: 48px;
+    border: 3px solid rgba(255,255,255,0.1);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .gen-text {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    color: rgba(255,255,255,0.7);
+  }
+
+  /* ─── MOBILE ─── */
+  @media (max-width: 540px) {
+    .vibe-grid { grid-template-columns: 1fr; }
+    .s2-headline { font-size: 28px; }
+    .cover-actions { flex-direction: column; }
+    #cover-canvas { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ─── SLIDES ─── -->
+<div class="slides-wrapper" id="slides">
+
+  <!-- SCREEN 1 — Swiss Poster -->
+  <div class="slide" id="screen-1">
+
+    <!-- Top metadata strip -->
+    <div class="s1-strip s1-strip--top">
+      <span>PLAYLIST COVER GENERATOR</span>
+      <span>VOL. 01</span>
+    </div>
+
+    <!-- Gradient blobs — dissolve to transparent, no hard edges -->
+    <div id="s1-blob"></div>
+    <div id="s1-blob-2"></div>
+
+    <!-- Main content (centered) -->
+    <div class="s1-inner">
+
+      <!-- Headline — three fonts, one line -->
+      <div class="s1-headline-block">
+        <span class="hl-w1">Drop</span><span class="hl-w2">Your</span><span class="hl-w3">Playlist.</span>
+      </div>
+
+      <p class="s1-sub">You've been curating this feeling. We'll make it visible.</p>
+
+      <div class="s1-url-wrap">
+        <input
+          id="url-input"
+          type="text"
+          placeholder="open.spotify.com/playlist/..."
+          autocomplete="off"
+          spellcheck="false"
+        >
+        <button id="analyze-btn" class="has-swap">
+          <span class="btn-label">Make your cover</span>
+          <span class="btn-icon-wrap" aria-hidden="true">
+            <span class="btn-icon btn-icon--out">→</span>
+            <span class="btn-icon btn-icon--in">→</span>
+          </span>
+        </button>
+        <button id="reset-btn">Reset</button>
+      </div>
+    </div>
+
+    <!-- Bottom metadata strip -->
+    <div class="s1-strip s1-strip--bottom">
+      <span id="s1-date"></span>
+      <span>SIDE A</span>
+    </div>
+
+    <!-- Step dots (on cream bg) -->
+    <div class="step-dots" id="dots-1">
+      <div class="dot active"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+    </div>
+  </div>
+
+  <!-- LOADING SCREEN -->
+  <div class="slide" id="screen-loading">
+    <div class="streaks-container" id="streaks"></div>
+
+    <div class="ds-strip ds-strip--top">
+      <button class="strip-back" id="loading-back">← Back</button>
+      <span>ANALYZING</span>
+      <span>01 / 03</span>
+    </div>
+
+    <div class="eq-wrap" id="equalizer">
+      <div class="eq-bar" style="animation-duration:0.5s; animation-delay:0s;"></div>
+      <div class="eq-bar" style="animation-duration:0.7s; animation-delay:0.1s;"></div>
+      <div class="eq-bar" style="animation-duration:0.4s; animation-delay:0.2s;"></div>
+      <div class="eq-bar" style="animation-duration:0.6s; animation-delay:0.05s;"></div>
+      <div class="eq-bar" style="animation-duration:0.8s; animation-delay:0.15s;"></div>
+    </div>
+
+    <p class="loading-line1">vibe checking your playlist rn...</p>
+    <p class="loading-line2">analyzing your music taste through the power of AI... ❞</p>
+  </div>
+
+  <!-- SCREEN 2 -->
+  <div class="slide" id="screen-2">
+    <div class="ds-strip ds-strip--top">
+      <button class="strip-back" id="s2-back">← Back</button>
+      <span>CHOOSE YOUR VIBE</span>
+      <span>02 / 03</span>
+    </div>
+
+    <div class="s2-inner">
+      <h2 class="s2-headline" id="s2-headline">oof. this is feeling like...</h2>
+      <p class="s2-subline" id="s2-subline"></p>
+
+      <div class="analysis-card">
+        <span class="analysis-label">Analysis Complete</span><span class="analysis-text" id="analysis-text"></span>
+      </div>
+
+      <div class="vibe-grid" id="vibe-grid"></div>
+
+      <div class="api-wrap">
+        <button id="generate-btn" class="pill-btn has-swap" disabled>
+          <span class="btn-label">Generate Cover</span>
+          <span class="btn-icon-wrap" aria-hidden="true">
+            <span class="btn-icon btn-icon--out">→</span>
+            <span class="btn-icon btn-icon--in">→</span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <div class="ds-strip ds-strip--bottom">
+      <span id="s2-date"></span>
+      <span>SIDE B</span>
+    </div>
+  </div>
+
+  <!-- SCREEN 3 -->
+  <div class="slide" id="screen-3">
+    <div class="ds-strip ds-strip--top">
+      <button class="strip-back" id="s3-back">← Back</button>
+      <span>YOUR COVER</span>
+      <span>03 / 03</span>
+    </div>
+
+    <div class="s3-inner">
+      <canvas id="cover-canvas" width="600" height="600"></canvas>
+
+      <div class="cover-actions">
+        <button class="pill-btn outline has-swap" id="regen-btn">
+          <span class="btn-label">Regenerate</span>
+          <span class="btn-icon-wrap" aria-hidden="true">
+            <span class="btn-icon btn-icon--out">↺</span>
+            <span class="btn-icon btn-icon--in">↺</span>
+          </span>
+        </button>
+        <button class="pill-btn has-swap" id="download-btn">
+          <span class="btn-label">Download PNG</span>
+          <span class="btn-icon-wrap" aria-hidden="true">
+            <span class="btn-icon btn-icon--out">↓</span>
+            <span class="btn-icon btn-icon--in">↓</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="concept-card">
+        <div class="concept-label">Design Concept</div>
+        <div class="concept-text" id="concept-text"></div>
+        <div class="palette-row" id="palette-row"></div>
+      </div>
+
+      <button class="start-over" id="start-over-btn">← Start Over</button>
+    </div>
+
+    <div class="ds-strip ds-strip--bottom">
+      <span id="s3-date"></span>
+      <span>SIDE C</span>
+    </div>
+  </div>
+</div>
+
+<!-- Cinema fade (Screen 1 → Loading) -->
+<div id="cinema-fade"></div>
+
+<!-- Generating overlay -->
+<div id="generating-overlay">
+  <div class="gen-spinner"></div>
+  <div class="gen-text">generating your cover...</div>
+</div>
+
+<script>
+const ANTHROPIC_API_KEY = ""; // 請填入你的 OpenAI API key
+
+/* ══════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════ */
+let currentSlide = 0;
+let playlistId = '';
+let mockData = null;
+let selectedVibe = null;
+let loadingTimer = null;
+
+const VIBE_TEMPLATES = [
+  {
+    id: 'longing',
+    name: 'LONGING',
+    emoji: '🌅',
+    tagline: 'missing someone energy',
+    keywords: 'bittersweet, nostalgic, yearning vibes',
+    moods: ['melancholic', 'nostalgic'],
+    style: 'cinematic warm',
+    energy: 0.35
+  },
+  {
+    id: 'calm',
+    name: 'CALM',
+    emoji: '🌙',
+    tagline: 'study playlist hours',
+    keywords: 'peaceful, floaty, lo-fi vibes',
+    moods: ['calm', 'dreamy'],
+    style: 'minimal gradient',
+    energy: 0.15
+  },
+  {
+    id: 'euphoric',
+    name: 'EUPHORIC',
+    emoji: '⚡',
+    tagline: 'main character moment',
+    keywords: 'electric, unstoppable, alive',
+    moods: ['euphoric', 'energetic'],
+    style: 'neon geometric',
+    energy: 0.9
+  },
+  {
+    id: 'core_memory',
+    name: 'CORE MEMORY',
+    emoji: '📼',
+    tagline: 'summer 3 years ago',
+    keywords: 'warm, hazy, golden hour',
+    moods: ['nostalgic', 'romantic'],
+    style: 'vintage collage',
+    energy: 0.5
+  },
+  {
+    id: 'unhinged',
+    name: 'UNHINGED',
+    emoji: '🔥',
+    tagline: 'chaotic good energy',
+    keywords: 'intense, raw, unpredictable',
+    moods: ['intense', 'dark'],
+    style: 'abstract aggressive',
+    energy: 0.95
+  },
+  {
+    id: 'mysterious',
+    name: 'MYSTERIOUS',
+    emoji: '🌊',
+    tagline: '3am thought spiral',
+    keywords: 'deep, eerie, introspective',
+    moods: ['mysterious', 'dark'],
+    style: 'fluid dark',
+    energy: 0.45
+  }
+];
+
+const ALL_GENRES = [
+  'indie folk', 'folk pop', 'dream pop', 'indie pop',
+  'ambient', 'r&b', 'hip-hop', 'electronic', 'jazz',
+  'classical', 'rock', 'shoegaze'
+];
+
+/* ══════════════════════════════════════════════
+   SEEDED RNG
+══════════════════════════════════════════════ */
+function seededRng(seed) {
+  let s = seed;
+  return function() {
+    s = (s * 1664525 + 1013904223) & 0xffffffff;
+    return (s >>> 0) / 0xffffffff;
+  };
+}
+
+function idToSeed(id) {
+  let v = 0;
+  for (let i = 0; i < id.length; i++) v = (v * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(v) || 42;
+}
+
+function generateMockData(id) {
+  const seed = idToSeed(id);
+  const rng  = seededRng(seed);
+
+  const trackCount = Math.floor(rng() * 37) + 4;           // 4–40
+  const confidence = Math.floor(rng() * 26) + 70;          // 70–95
+
+  const gi1 = Math.floor(rng() * ALL_GENRES.length);
+  let gi2 = Math.floor(rng() * ALL_GENRES.length);
+  while (gi2 === gi1) gi2 = Math.floor(rng() * ALL_GENRES.length);
+  const topGenres = [ALL_GENRES[gi1], ALL_GENRES[gi2]];
+
+  // pick 3–4 vibes deterministically
+  const shuffled = [...VIBE_TEMPLATES].sort(() => rng() - 0.5);
+  const count = 3;
+  const vibes = shuffled.slice(0, count);
+
+  return { trackCount, confidence, topGenres, vibes };
+}
+
+/* ══════════════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════════════ */
+function goTo(index) {
+  currentSlide = index;
+  document.getElementById('slides').style.transform = `translateX(-${index * 25}%)`;
+}
+
+// Cinema fade transition — wraps any navigation
+function fadeTo(index, beforeShow) {
+  const fade    = document.getElementById('cinema-fade');
+  const wrapper = document.getElementById('slides');
+  fade.style.opacity = '1';
+  fade.style.pointerEvents = 'all';
+  setTimeout(() => {
+    wrapper.style.transition = 'none';
+    if (beforeShow) beforeShow();
+    goTo(index);
+    wrapper.offsetHeight;
+    wrapper.style.transition = '';
+  }, 300);
+  setTimeout(() => {
+    fade.style.opacity = '0';
+    fade.style.pointerEvents = 'none';
+  }, 600);
+}
+
+// Fill date spans across all screens
+(function() {
+  const now  = new Date();
+  const mmyy = `${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()}`;
+  ['s2-date','s3-date'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = mmyy;
+  });
+})();
+
+/* ══════════════════════════════════════════════
+   BUILD STREAKS
+══════════════════════════════════════════════ */
+function buildStreaks() {
+  const container = document.getElementById('streaks');
+  container.innerHTML = '';
+  const colors = ['#4466ff', '#8833ff', '#4466ff', '#6644ff', '#9933ff', '#3355ff', '#7744ff', '#4422ff'];
+  for (let i = 0; i < 8; i++) {
+    const el = document.createElement('div');
+    el.className = 'streak';
+    const h = Math.random() * 40 + 20;      // 20–60% height
+    const left = (i / 8) * 110 - 10;        // spread across width
+    const dur = (Math.random() * 3 + 3).toFixed(2);
+    const delay = -(Math.random() * 6).toFixed(2);
+    el.style.cssText = `
+      height:${h}vh;
+      left:${left}%;
+      top:50%;
+      background:${colors[i % colors.length]};
+      animation-duration:${dur}s;
+      animation-delay:${delay}s;
+      opacity:0;
+    `;
+    container.appendChild(el);
+  }
+}
+
+/* ══════════════════════════════════════════════
+   SCREEN 2 POPULATION
+══════════════════════════════════════════════ */
+function populateScreen2() {
+  const { trackCount, confidence, topGenres, vibes } = mockData;
+
+  // subline
+  document.getElementById('s2-subline').textContent =
+    `analyzed ${trackCount} tracks · feeling like ${vibes[0].name.toLowerCase()} & ${vibes[1].name.toLowerCase()}`;
+
+  // analysis card
+  document.getElementById('analysis-text').textContent =
+    `Analyzed ${trackCount} tracks · Confidence: ${confidence}% · Top genres: ${topGenres.join(', ')}`;
+
+  // vibe cards
+  const grid = document.getElementById('vibe-grid');
+  grid.innerHTML = '';
+  vibes.forEach(v => {
+    const card = document.createElement('div');
+    card.className = 'vibe-card';
+    card.dataset.id = v.id;
+    card.innerHTML = `
+      <div class="vibe-emoji">${v.emoji}</div>
+      <div class="vibe-name">${v.name}</div>
+      <div class="vibe-tagline">${v.tagline}</div>
+      <div class="vibe-keywords">${v.keywords}</div>
+    `;
+    card.addEventListener('click', () => selectVibe(v, card));
+    grid.appendChild(card);
+  });
+}
+
+function selectVibe(vibe, cardEl) {
+  selectedVibe = vibe;
+  document.querySelectorAll('.vibe-card').forEach(c => c.classList.remove('selected'));
+  cardEl.classList.add('selected');
+  updateGenerateBtn();
+}
+
+function updateGenerateBtn() {
+  document.getElementById('generate-btn').disabled = !selectedVibe;
+}
+
+/* ══════════════════════════════════════════════
+   COVER GENERATION
+══════════════════════════════════════════════ */
+async function generateCover() {
+  const apiKey = ANTHROPIC_API_KEY;
+  const overlay = document.getElementById('generating-overlay');
+  overlay.classList.add('visible');
+
+  try {
+    const systemPrompt = `You are an album art director. Respond ONLY with a valid JSON object in exactly this schema, no markdown, no explanation:
+{
+  "bg_type": "gradient" | "mesh" | "solid",
+  "bg_colors": ["#hex1", "#hex2"],
+  "shapes": [
+    { "type": "circle" | "rect" | "triangle" | "line" | "arc", "x": 0.0-1.0, "y": 0.0-1.0, "size": 0.0-1.0, "color": "#hex", "opacity": 0.0-1.0, "rotation": 0-360 }
+  ],
+  "texture": "grain" | "dots" | "none",
+  "concept": "one sentence describing the visual concept",
+  "palette": ["#hex1", "#hex2", "#hex3"]
+}`;
+
+    const userPrompt = `Vibe: ${selectedVibe.name}\nMoods: ${selectedVibe.moods.join(', ')}\nStyle: ${selectedVibe.style}\nKeywords: ${selectedVibe.keywords}\nEnergy level: ${selectedVibe.energy}\n\nDesign a bold, iconic album cover with strong composition and a cohesive color story. Include 3-6 shapes.`;
+
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o',
+        max_tokens: 1000,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `API error ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    const raw  = data.choices[0].message.content.trim();
+    const design = JSON.parse(raw);
+
+    renderCanvas(design);
+    showConceptCard(design);
+    fadeTo(3);
+  } catch (e) {
+    alert('Cover generation failed:\n' + e.message);
+  } finally {
+    overlay.classList.remove('visible');
+  }
+}
+
+/* ══════════════════════════════════════════════
+   CANVAS RENDER
+══════════════════════════════════════════════ */
+function hexToRgb(hex) {
+  hex = hex.replace('#', '');
+  if (hex.length === 3) hex = hex.split('').map(c => c+c).join('');
+  const n = parseInt(hex, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function renderCanvas(design) {
+  const canvas = document.getElementById('cover-canvas');
+  const ctx = canvas.getContext('2d');
+  const S = 600;
+  ctx.clearRect(0, 0, S, S);
+
+  const bgCols = (design.bg_colors || ['111111', '222222']).map(h => '#' + h.replace('#',''));
+
+  // 1. Background
+  if (design.bg_type === 'gradient' || design.bg_type === 'mesh') {
+    const grad = ctx.createLinearGradient(0, 0, S, S);
+    bgCols.forEach((c, i) => grad.addColorStop(i / Math.max(bgCols.length - 1, 1), c));
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = bgCols[0] || '#111';
+  }
+  ctx.fillRect(0, 0, S, S);
+
+  // mesh extra blobs
+  if (design.bg_type === 'mesh' && bgCols.length > 1) {
+    const positions = [[0.2, 0.3], [0.8, 0.7], [0.5, 0.1]];
+    positions.forEach(([px, py], i) => {
+      const c = bgCols[i % bgCols.length];
+      const rg = ctx.createRadialGradient(px*S, py*S, 0, px*S, py*S, S*0.5);
+      const rgb = hexToRgb(c);
+      rg.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},0.5)`);
+      rg.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, S, S);
+    });
+  }
+
+  // 2. Shapes
+  const shapes = design.shapes || [];
+  shapes.forEach(sh => {
+    const x = sh.x * S, y = sh.y * S;
+    const sz = sh.size * S;
+    const col = '#' + (sh.color || 'ffffff').replace('#','');
+    const op  = sh.opacity !== undefined ? sh.opacity : 0.7;
+    const rot = ((sh.rotation || 0) * Math.PI) / 180;
+
+    ctx.save();
+    ctx.globalAlpha = op;
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = col;
+
+    switch (sh.type) {
+      case 'circle':
+        ctx.beginPath();
+        ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      case 'rect':
+        ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+        break;
+      case 'triangle':
+        ctx.beginPath();
+        ctx.moveTo(0, -sz / 2);
+        ctx.lineTo(sz / 2, sz / 2);
+        ctx.lineTo(-sz / 2, sz / 2);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'line':
+        ctx.lineWidth = Math.max(2, sz * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(-sz / 2, 0);
+        ctx.lineTo(sz / 2, 0);
+        ctx.stroke();
+        break;
+      case 'arc':
+        ctx.lineWidth = Math.max(3, sz * 0.05);
+        ctx.beginPath();
+        ctx.arc(0, 0, sz / 2, 0, Math.PI * 1.5);
+        ctx.stroke();
+        break;
+      default:
+        ctx.beginPath();
+        ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // 3. Texture
+  if (design.texture === 'grain') {
+    applyGrain(ctx, S);
+  } else if (design.texture === 'dots') {
+    applyDots(ctx, S);
+  }
+
+  // 4. Vignette
+  const vig = ctx.createRadialGradient(S/2, S/2, S*0.2, S/2, S/2, S*0.85);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, S, S);
+
+  // 5. Text overlay
+  ctx.save();
+  ctx.globalAlpha = 1;
+
+  // shadow
+  ctx.shadowColor = 'rgba(0,0,0,0.8)';
+  ctx.shadowBlur = 12;
+
+  // vibe name
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 22px "Syne", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(selectedVibe.name, 24, S - 44);
+
+  // keywords
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.font = '13px "DM Sans", sans-serif';
+  ctx.fillText(selectedVibe.keywords, 24, S - 22);
+  ctx.restore();
+}
+
+function applyGrain(ctx, S) {
+  const imgData = ctx.getImageData(0, 0, S, S);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * 30;
+    d[i]   = Math.min(255, Math.max(0, d[i]   + n));
+    d[i+1] = Math.min(255, Math.max(0, d[i+1] + n));
+    d[i+2] = Math.min(255, Math.max(0, d[i+2] + n));
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function applyDots(ctx, S) {
+  ctx.save();
+  ctx.globalAlpha = 0.08;
+  ctx.fillStyle = '#ffffff';
+  const spacing = 14;
+  for (let x = spacing/2; x < S; x += spacing) {
+    for (let y = spacing/2; y < S; y += spacing) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function showConceptCard(design) {
+  document.getElementById('concept-text').textContent = design.concept || '';
+  const row = document.getElementById('palette-row');
+  row.innerHTML = '';
+  (design.palette || []).forEach(hex => {
+    const chip = document.createElement('div');
+    chip.className = 'palette-chip';
+    chip.style.background = '#' + hex.replace('#','');
+    row.appendChild(chip);
+  });
+}
+
+/* ══════════════════════════════════════════════
+   EVENT WIRING
+══════════════════════════════════════════════ */
+
+// Bottom strip date — MM.YYYY
+(function() {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  document.getElementById('s1-date').textContent = `${mm}.${yyyy}`;
+})();
+
+// ─── Blob smooth follow (rAF + lerp, no CSS transition) ───
+(function() {
+  const blob1   = document.getElementById('s1-blob');
+  const blob2   = document.getElementById('s1-blob-2');
+  const screen1 = document.getElementById('screen-1');
+
+  // Normalized mouse target (0-1), default center
+  let mx = 0.5, my = 0.5;
+
+  // Current lerped positions for each blob (offset from screen center in px)
+  let b1x = 0, b1y = 0;
+  let b2x = 0, b2y = 0;
+
+  // Blob 2 moves in the opposite direction and slower — counter-movement
+  const LERP1 = 0.055;
+  const LERP2 = 0.032;
+  // Max pixel offset from screen center each blob can travel
+  const RANGE1 = 0.22;   // fraction of viewport
+  const RANGE2 = -0.16;  // negative = moves opposite direction
+
+  let rafId = null;
+
+  function tick() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Mouse offset from center (-0.5 … +0.5)
+    const dx = mx - 0.5;
+    const dy = my - 0.5;
+
+    // Target positions in px
+    const t1x = dx * vw * RANGE1;
+    const t1y = dy * vh * RANGE1;
+    const t2x = dx * vw * RANGE2;
+    const t2y = dy * vh * RANGE2;
+
+    // Lerp
+    b1x += (t1x - b1x) * LERP1;
+    b1y += (t1y - b1y) * LERP1;
+    b2x += (t2x - b2x) * LERP2;
+    b2y += (t2y - b2y) * LERP2;
+
+    blob1.style.transform = `translate(calc(-50% + ${b1x.toFixed(2)}px), calc(-50% + ${b1y.toFixed(2)}px))`;
+    blob2.style.transform = `translate(calc(-50% + ${b2x.toFixed(2)}px), calc(-50% + ${b2y.toFixed(2)}px))`;
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // Start loop
+  rafId = requestAnimationFrame(tick);
+
+  screen1.addEventListener('mousemove', (e) => {
+    const r = screen1.getBoundingClientRect();
+    mx = (e.clientX - r.left) / r.width;
+    my = (e.clientY - r.top)  / r.height;
+  });
+
+  screen1.addEventListener('mouseleave', () => { mx = 0.5; my = 0.5; });
+})();
+
+// URL validation
+const urlInput  = document.getElementById('url-input');
+const analyzeBtn = document.getElementById('analyze-btn');
+
+function extractPlaylistId(url) {
+  const m = url.match(/open\.spotify\.com\/playlist\/([A-Za-z0-9]+)/);
+  return m ? m[1] : null;
+}
+
+function shakeInput() {
+  urlInput.classList.remove('shake');
+  void urlInput.offsetWidth; // reflow to restart animation
+  urlInput.classList.add('shake');
+  urlInput.addEventListener('animationend', () => urlInput.classList.remove('shake'), { once: true });
+}
+
+urlInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') analyzeBtn.click();
+});
+
+analyzeBtn.addEventListener('click', () => {
+  playlistId = extractPlaylistId(urlInput.value.trim());
+  if (!playlistId) { shakeInput(); urlInput.focus(); return; }
+
+  mockData = generateMockData(playlistId);
+  buildStreaks();
+  fadeTo(1);
+
+  loadingTimer = setTimeout(() => {
+    fadeTo(2, () => populateScreen2());
+  }, 3700); // 600ms fade-in + 2500ms loading + 600ms fade-out
+});
+
+// Loading back
+document.getElementById('loading-back').addEventListener('click', () => {
+  if (loadingTimer) clearTimeout(loadingTimer);
+  fadeTo(0);
+});
+
+// Screen 2 back
+document.getElementById('s2-back').addEventListener('click', () => fadeTo(0));
+
+// Generate cover
+document.getElementById('generate-btn').addEventListener('click', () => {
+  generateCover();
+});
+
+// Screen 3 back
+document.getElementById('s3-back').addEventListener('click', () => fadeTo(2));
+
+// Regenerate
+document.getElementById('regen-btn').addEventListener('click', () => {
+  generateCover();
+});
+
+// Download
+document.getElementById('download-btn').addEventListener('click', () => {
+  const canvas = document.getElementById('cover-canvas');
+  const link = document.createElement('a');
+  link.download = `${selectedVibe ? selectedVibe.id : 'cover'}-playlist-cover.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+// Start over
+document.getElementById('start-over-btn').addEventListener('click', () => {
+  selectedVibe = null;
+  mockData = null;
+  playlistId = '';
+  urlInput.value = '';
+  document.getElementById('generate-btn').disabled = true;
+  fadeTo(0);
+});
+
+// Reset (Screen 1)
+document.getElementById('reset-btn').addEventListener('click', () => {
+  urlInput.value = '';
+  urlInput.classList.remove('shake');
+  urlInput.focus();
+});
+</script>
+</body>
+</html>
